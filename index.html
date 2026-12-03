@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RASTER GIF — glitchy raster loops as GIFs</title>
+<meta name="description" content="Make looping glitch-raster GIFs in the browser: moiré stripes, a tiny palette, black sync bars. Exact colors, seamless loops.">
+<link rel="icon" href="https://saulofilho.github.io/raster-gif/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="https://saulofilho.github.io/raster-gif/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="https://saulofilho.github.io/raster-gif/apple-touch-icon.png">
+<link rel="canonical" href="https://saulofilho.github.io/raster-gif/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RASTER GIF">
+<meta property="og:title" content="RASTER GIF — glitchy raster loops as GIFs">
+<meta property="og:description" content="Make looping glitch-raster GIFs in the browser: moiré stripes, a tiny palette, black sync bars.">
+<meta property="og:url" content="https://saulofilho.github.io/raster-gif/">
+<meta property="og:image" content="https://saulofilho.github.io/raster-gif/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pixel stripes in indigo, green, red and orange, split by black horizontal bars">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="RASTER GIF — glitchy raster loops as GIFs">
+<meta name="twitter:description" content="Make looping glitch-raster GIFs in the browser.">
+<meta name="twitter:image" content="https://saulofilho.github.io/raster-gif/og.png">
+<meta name="theme-color" content="#0b0a14">
+<style>
+  :root { --bg:#0b0a14; --panel:#14122a; --line:#2a2650; --fg:#e8e6ff; --dim:#8a86b8; --acc:#ff2b2b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:13px/1.4 ui-monospace, Menlo, monospace;
+         display:grid; grid-template-columns: 1fr 340px; min-height:100vh; }
+  main { display:grid; place-items:center; padding:24px; }
+  #view { width:min(80vh, 100%); aspect-ratio:1; image-rendering:pixelated; background:#000; }
+  aside { background:var(--panel); border-left:1px solid var(--line); padding:16px; overflow-y:auto; max-height:100vh; }
+  h1 { font-size:16px; letter-spacing:.2em; margin:0 0 12px; }
+  h2 { font-size:11px; color:var(--dim); letter-spacing:.15em; margin:18px 0 8px; border-top:1px solid var(--line); padding-top:12px; }
+  label { display:grid; grid-template-columns: 110px 1fr 44px; align-items:center; gap:8px; margin:6px 0; }
+  label span:last-child { text-align:right; color:var(--dim); }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  input[type=text] { width:100%; background:#000; color:var(--fg); border:1px solid var(--line); padding:3px 6px; font:inherit; }
+  .colors { display:flex; gap:6px; flex-wrap:wrap; }
+  .colors input { width:40px; height:28px; border:1px solid var(--line); background:none; padding:0; cursor:pointer; }
+  .colors small { display:block; text-align:center; color:var(--dim); }
+  .row { display:flex; gap:8px; margin-top:10px; }
+  button { flex:1; background:#000; color:var(--fg); border:1px solid var(--line); padding:8px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#000; font-weight:bold; }
+  #status { color:var(--dim); margin-top:8px; min-height:1.4em; }
+  @media (max-width: 800px) { body { grid-template-columns:1fr; } aside { max-height:none; border-left:0; } }
+</style>
+</head>
+<body>
+<main><canvas id="view"></canvas></main>
+<aside>
+  <h1>RASTER GIF</h1>
+
+  <h2>IMAGE</h2>
+  <div id="g-image"></div>
+
+  <h2>PATTERN</h2>
+  <div id="g-pattern"></div>
+
+  <h2>GLITCH</h2>
+  <div id="g-glitch"></div>
+
+  <h2>BANDS (palette indices)</h2>
+  <label>band 1 <input type="text" id="pal0" value="0,1,2,3,4"><span></span></label>
+  <label>band 2 <input type="text" id="pal1" value="0,1,3,4,5"><span></span></label>
+  <label>band 3 <input type="text" id="pal2" value="0,1,5,2"><span></span></label>
+
+  <h2>PALETTE</h2>
+  <div class="colors" id="colors"></div>
+
+  <div class="row">
+    <button id="random">randomize</button>
+    <button id="reset">reset</button>
+  </div>
+  <div class="row">
+    <button id="export" class="primary">export GIF</button>
+  </div>
+  <div id="status"></div>
+</aside>
+
+<script type="module">
+import { GIFEncoder } from 'https://unpkg.com/gifenc@1.0.3/dist/gifenc.esm.js';
+
+const DEFAULT_COLORS = ['#1e1660', '#2c2494', '#17452a', '#3f8f5c', '#ff2b2b', '#ff7a12'];
+
+// [id, label, min, max, step, default, group]
+const SLIDERS = [
+  ['size',   'resolution',     32, 192, 8,    96,   'image'],
+  ['frames', 'frames (loop)', 8,  96,  1,    48,   'image'],
+  ['fps',    'fps',           4,  30,  1,    12,   'image'],
+  ['scale',  'GIF scale', 1,  10,  1,    6,    'image'],
+  ['freq',   'frequency',    0.2, 2.5, 0.01, 1.75, 'pattern'],
+  ['detune', 'moiré',         1.0, 1.4, 0.005, 1.03, 'pattern'],
+  ['slope',  'slope',    0,  1.5, 0.01, 0.06, 'pattern'],
+  ['dither', 'dither',    0,  1.5, 0.05, 0.6,  'pattern'],
+  ['speed',  'speed',    1,  4,   1,    1,    'pattern'],
+  ['bandStep','band shift',0, 0.6, 0.01, 0.2,  'pattern'],
+  ['gap',    'black bars',  0,  10,  1,    4,    'glitch'],
+  ['dead',   'dead lines', 0,  0.08, 0.002, 0.008, 'glitch'],
+  ['tear',   'tearing',       0,  0.3, 0.01, 0.03, 'glitch'],
+  ['seed',   'seed',       1,  999, 1,    7,    'glitch'],
+];
+
+const P = {};
+const inputs = {};
+for (const [id, name, min, max, step, def, group] of SLIDERS) {
+  const l = document.createElement('label');
+  l.innerHTML = `${name} <input type="range" min="${min}" max="${max}" step="${step}" value="${def}"><span></span>`;
+  const inp = l.querySelector('input'), out = l.querySelector('span:last-child');
+  const sync = () => { P[id] = +inp.value; out.textContent = inp.value; };
+  inp.addEventListener('input', () => { sync(); changed(); });
+  sync();
+  inputs[id] = { inp, sync, def };
+  document.getElementById('g-' + group).appendChild(l);
+}
+
+const colorBox = document.getElementById('colors');
+const colorInputs = DEFAULT_COLORS.map((c, i) => {
+  const w = document.createElement('div');
+  w.innerHTML = `<input type="color" value="${c}"><small>${i}</small>`;
+  colorBox.appendChild(w);
+  const inp = w.querySelector('input');
+  inp.addEventListener('input', changed);
+  return inp;
+});
+const palInputs = [0, 1, 2].map(i => {
+  const inp = document.getElementById('pal' + i);
+  inp.addEventListener('input', changed);
+  return inp;
+});
+
+const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+function palette() {
+  // 6 colors + black, padded to 8 entries (GIF color table)
+  const p = colorInputs.map(i => hex(i.value));
+  p.push([0, 0, 0], [0, 0, 0]);
+  return p;
+}
+const BLACK = 6;
+function bandPals() {
+  return palInputs.map(i => {
+    const v = i.value.split(',').map(s => parseInt(s)).filter(n => n >= 0 && n < 6);
+    return v.length ? v : [0];
+  });
+}
+
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// Renders one frame as palette indices. All randomness comes from (seed, frame),
+// so frame N equals frame 0 and the GIF loops without a jump.
+function render(frame) {
+  const W = P.size, H = P.size, N = P.frames;
+  const out = new Uint8Array(W * H);
+  const t = frame / N * Math.PI * 2;
+  const rand = rng(P.seed * 7919 + frame);
+  const pals = bandPals();
+
+  // 3 bands split by black bars
+  const cuts = [0, Math.round(H * 0.47), Math.round(H * 0.82), H];
+  const g = P.gap;
+  const bands = [0, 1, 2].map(i => ({
+    y0: cuts[i] + (i ? g : Math.min(g, 2)),
+    y1: cuts[i + 1],
+    f: P.freq * (1 + i * P.bandStep),
+    pal: pals[i],
+  }));
+
+  for (let y = 0; y < H; y++) {
+    const b = bands.find(b => y >= b.y0 && y < b.y1);
+        const dead = !b || rand() < P.dead;
+    const jit = rand() < P.tear ? 1 + Math.floor(rand() * 2) : 0;
+    for (let x = 0; x < W; x++) {
+      let idx = BLACK;
+      if (!dead) {
+        const xx = x + jit;
+        const v = Math.sin(xx * b.f + t * P.speed)
+                + Math.sin(xx * b.f * P.detune + y * P.slope - 2 * t * P.speed)
+                + ((xx + y) & 1) * P.dither;
+        const span = 4 + P.dither;
+        let i = Math.floor((v + 2) / span * b.pal.length);
+        i = Math.max(0, Math.min(b.pal.length - 1, i));
+        idx = b.pal[i];
+      } else if (!b && g >= 3 && (y % 3 === 1) && rand() < 0.5) {
+        // signal scraps inside the black bars
+        idx = 1;
+      }
+      out[y * W + x] = idx;
+    }
+  }
+  return out;
+}
+
+const view = document.getElementById('view');
+const ctx = view.getContext('2d');
+let frame = 0, timer = null, cache = [];
+
+function paint() {
+  const W = P.size, pal = palette();
+  if (view.width !== W) { view.width = W; view.height = W; }
+  const idx = cache[frame] || (cache[frame] = render(frame));
+  const img = ctx.createImageData(W, W);
+  for (let i = 0; i < idx.length; i++) {
+    const c = pal[idx[i]];
+    img.data[i * 4] = c[0]; img.data[i * 4 + 1] = c[1]; img.data[i * 4 + 2] = c[2]; img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  frame = (frame + 1) % P.frames;
+}
+
+function changed() {
+  cache = [];
+  frame = frame % P.frames;
+  clearInterval(timer);
+  timer = setInterval(paint, 1000 / P.fps);
+  paint();
+}
+
+document.getElementById('random').onclick = () => {
+  const pick = (id, lo, hi) => {
+    const [, , min, max, step] = SLIDERS.find(s => s[0] === id);
+    const v = lo + Math.random() * (hi - lo);
+    inputs[id].inp.value = Math.min(max, Math.max(min, Math.round(v / step) * step));
+    inputs[id].sync();
+  };
+  pick('freq', 0.8, 2.3); pick('detune', 1.0, 1.12); pick('slope', 0, 0.3);
+  pick('dither', 0, 1.1); pick('bandStep', 0, 0.4); pick('seed', 1, 999);
+  const shuffle = () => {
+    const a = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5);
+    return a.slice(0, 3 + Math.floor(Math.random() * 3)).join(',');
+  };
+  palInputs.forEach(i => i.value = shuffle());
+  changed();
+};
+
+document.getElementById('reset').onclick = () => {
+  for (const id in inputs) { inputs[id].inp.value = inputs[id].def; inputs[id].sync(); }
+  colorInputs.forEach((i, k) => i.value = DEFAULT_COLORS[k]);
+  ['0,1,2,3,4', '0,1,3,4,5', '0,1,5,2'].forEach((v, k) => palInputs[k].value = v);
+  changed();
+};
+
+const status = document.getElementById('status');
+document.getElementById('export').onclick = async () => {
+  const W = P.size, S = P.scale, OW = W * S, pal = palette();
+  const gif = GIFEncoder();
+  const delay = Math.round(1000 / P.fps);
+  const big = new Uint8Array(OW * OW);
+  for (let f = 0; f < P.frames; f++) {
+    const idx = render(f);
+    // nearest-neighbor upscale on the indices: exact colors, no quantizing
+    for (let y = 0; y < OW; y++) {
+      const row = ((y / S) | 0) * W;
+      for (let x = 0; x < OW; x++) big[y * OW + x] = idx[row + ((x / S) | 0)];
+    }
+    gif.writeFrame(big, OW, OW, { palette: pal, delay, repeat: 0 });
+    status.textContent = `encoding ${f + 1}/${P.frames}…`;
+    await new Promise(r => setTimeout(r));
+  }
+  gif.finish();
+  const blob = new Blob([gif.bytes()], { type: 'image/gif' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `raster-${P.seed}.gif`;
+  a.click();
+  status.textContent = `done: ${OW}×${OW}, ${P.frames} frames, ${(blob.size / 1024).toFixed(0)} KB`;
+};
+
+changed();
+</script>
+</body>
+</html>
