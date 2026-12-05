@@ -36,6 +36,7 @@
   label { display:grid; grid-template-columns: 110px 1fr 44px; align-items:center; gap:8px; margin:6px 0; }
   label span:last-child { text-align:right; color:var(--dim); }
   input[type=range] { width:100%; accent-color:var(--acc); }
+  select { width:100%; background:#000; color:var(--fg); border:1px solid var(--line); padding:3px 4px; font:inherit; }
   input[type=text] { width:100%; background:#000; color:var(--fg); border:1px solid var(--line); padding:3px 6px; font:inherit; }
   .colors { display:flex; gap:6px; flex-wrap:wrap; }
   .colors input { width:40px; height:28px; border:1px solid var(--line); background:none; padding:0; cursor:pointer; }
@@ -55,6 +56,13 @@
 
   <h2>IMAGE</h2>
   <div id="g-image"></div>
+
+  <h2>STYLE</h2>
+  <label>look <select id="style">
+    <option value="raster">raster (your palette)</option>
+    <option value="coral">coral pixels (subpixel)</option>
+  </select><span></span></label>
+  <div id="g-style"></div>
 
   <h2>PATTERN</h2>
   <div id="g-pattern"></div>
@@ -101,6 +109,7 @@ const SLIDERS = [
   ['dead',   'dead lines', 0,  0.08, 0.002, 0.008, 'glitch'],
   ['tear',   'tearing',       0,  0.3, 0.01, 0.03, 'glitch'],
   ['seed',   'seed',       1,  999, 1,    7,    'glitch'],
+  ['ink',    'ink level',  0.1, 0.9, 0.05, 0.5,  'style'],
 ];
 
 const P = {};
@@ -131,14 +140,84 @@ const palInputs = [0, 1, 2].map(i => {
   return inp;
 });
 
+const styleSel = document.getElementById('style');
+styleSel.addEventListener('change', changed);
+
+// Coral Pixels look (after the Coral Pixels font by Tanukizamurai, a color font inspired by
+// subpixel rendering). Colors were measured cell by cell from the font on a dark background.
+// Each horizontal run of "ink" lights up like a split subpixel: warm on its left end, the
+// matching cool color on its right end, a dark core between; runs with nothing above or below
+// stay dim; the background next to ink gets a faint warm (left) or cool (right) halo.
+const CORAL = [
+  [16, 16, 16],                                                                  // 8  background
+  [216, 128, 48], [144, 48, 24], [192, 144, 48], [152, 120, 40], [120, 56, 24],  // 9-13 warm
+  [24, 72, 168], [56, 128, 216], [56, 120, 152], [40, 80, 88],                   // 14-17 cool
+  [48, 8, 96], [24, 8, 64], [40, 16, 8],                                         // 18-20 dark core
+  [72, 72, 32], [96, 56, 24], [48, 32, 24],                                      // 21-23 halo, left of ink
+  [24, 40, 40], [24, 48, 72], [24, 32, 40], [32, 24, 16],                        // 24-27 halo, right / above / below
+];
+const C0 = 8;
+const PAIRS = [[9, 14], [10, 15], [11, 16], [12, 16], [9, 17], [13, 15]];   // [warm, cool] as measured side by side
+const CORE = [18, 6, 19, 18, 20];          // 6 = pure black
+const SINGLE = [10, 11, 12, 18];
+const DIM_WARM = [21, 22], DIM_COOL = [24, 25];
+const HALO_L = [21, 22, 23], HALO_R = [24, 17, 25], HALO_V = [23, 26, 27];
+
 const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
 function palette() {
-  // 6 colors + black, padded to 8 entries (GIF color table)
+  // 6 colors + black + black, then the Coral Pixels colors, padded to 32 entries (GIF color table)
   const p = colorInputs.map(i => hex(i.value));
-  p.push([0, 0, 0], [0, 0, 0]);
+  p.push([0, 0, 0], [0, 0, 0], ...CORAL);
+  while (p.length < 32) p.push([0, 0, 0]);
   return p;
 }
 const BLACK = 6;
+
+// Integer hash: picks colors per pixel with no Math.random, so frames stay deterministic
+// and the loop still wraps.
+function hash(a, b, c) {
+  let x = 0x9e3779b1 ^ Math.imul(a, 0x85ebca6b) ^ Math.imul(b, 0xc2b2ae35) ^ Math.imul(c, 0x27d4eb2f);
+  x = Math.imul(x ^ x >>> 15, 0x2c1b3c6d); x ^= x >>> 12;
+  return x >>> 0;
+}
+const pick = (arr, a, b, c) => arr[hash(a, b, c) % arr.length];
+
+// ink: 1 where the pattern is lit, 0 on background, 2 on black bars / dead lines.
+function coralize(ink, W, H) {
+  const out = new Uint8Array(W * H).fill(C0);
+  const at = (x, y) => (x >= 0 && x < W && y >= 0 && y < H) ? ink[y * W + x] === 1 : false;
+  for (let y = 0; y < H; y++) {
+    let x = 0;
+    while (x < W) {
+      const k = y * W + x;
+      if (ink[k] === 2) { out[k] = BLACK; x++; continue; }
+      if (ink[k] !== 1) { x++; continue; }
+      const s = x;
+      while (x < W && ink[y * W + x] === 1) x++;
+      const n = x - s;
+      const [warm, cool] = pick(PAIRS, y, s, 1);
+      for (let p = 0; p < n; p++) {
+        const xx = s + p;
+        const lit = at(xx, y - 1) || at(xx, y + 1);
+        let c;
+        if (n === 1) c = lit ? pick(SINGLE, y, xx, 2) : pick(DIM_WARM, y, xx, 2);
+        else if (p === 0) c = lit ? warm : pick(DIM_WARM, y, xx, 3);
+        else if (p === n - 1) c = lit ? cool : pick(DIM_COOL, y, xx, 3);
+        else c = lit ? pick(CORE, y, xx, 4) : 20;
+        out[y * W + xx] = c;
+      }
+    }
+  }
+  // halos on the background
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = y * W + x;
+    if (ink[k] !== 0) continue;
+    if (at(x + 1, y)) out[k] = pick(HALO_L, y, x, 5);
+    else if (at(x - 1, y)) out[k] = pick(HALO_R, y, x, 6);
+    else if ((at(x, y - 1) || at(x, y + 1)) && hash(y, x, 7) % 3 === 0) out[k] = pick(HALO_V, y, x, 8);
+  }
+  return out;
+}
 function bandPals() {
   return palInputs.map(i => {
     const v = i.value.split(',').map(s => parseInt(s)).filter(n => n >= 0 && n < 6);
@@ -163,6 +242,8 @@ function render(frame) {
   const t = frame / N * Math.PI * 2;
   const rand = rng(P.seed * 7919 + frame);
   const pals = bandPals();
+  const coral = styleSel.value === 'coral';
+  const ink = coral ? new Uint8Array(W * H) : null;
 
   // 3 bands split by black bars
   const cuts = [0, Math.round(H * 0.47), Math.round(H * 0.82), H];
@@ -189,14 +270,19 @@ function render(frame) {
         let i = Math.floor((v + 2) / span * b.pal.length);
         i = Math.max(0, Math.min(b.pal.length - 1, i));
         idx = b.pal[i];
+        // coral: the upper part of each band's ramp counts as lit ink
+        if (coral) ink[y * W + x] = i >= Math.round(b.pal.length * P.ink) ? 1 : 0;
       } else if (!b && g >= 3 && (y % 3 === 1) && rand() < 0.5) {
         // signal scraps inside the black bars
         idx = 1;
+        if (coral) ink[y * W + x] = 1;
+      } else if (coral) {
+        ink[y * W + x] = 2;
       }
       out[y * W + x] = idx;
     }
   }
-  return out;
+  return coral ? coralize(ink, W, H) : out;
 }
 
 const view = document.getElementById('view');
@@ -245,6 +331,7 @@ document.getElementById('reset').onclick = () => {
   for (const id in inputs) { inputs[id].inp.value = inputs[id].def; inputs[id].sync(); }
   colorInputs.forEach((i, k) => i.value = DEFAULT_COLORS[k]);
   ['0,1,2,3,4', '0,1,3,4,5', '0,1,5,2'].forEach((v, k) => palInputs[k].value = v);
+  styleSel.value = 'raster';
   changed();
 };
 
