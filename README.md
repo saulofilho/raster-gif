@@ -38,6 +38,17 @@ Pick one from the **Pattern** menu. Each has its own palette (editable), and all
 
 Texture patterns live in `patterns.js` and take three knobs: **cell size**, **density** and **drift**. **Scanlines** (GIF scale 2 and up) darken the last rows of every source row; the darkened colors are added to the GIF color table, so colors stay exact.
 
+## The interface
+
+- **Top bar:** pattern menu with ‹ › to step through, Random, Reset, Export GIF, the light/dark toggle.
+- **Output:** the loop at full size, with a transport under it: play/pause, step a frame, scrub, and what the export will be (source size → GIF size, frames, fps).
+- **Pattern rack:** every pattern as a thumbnail; the active one plays live.
+- **Panel:** the controls for the current pattern, plus its palette.
+
+Keys: **Space** play/pause · **← →** step a frame · **[ ]** previous / next pattern · **R** random · **E** export · double-click a slider to reset it.
+
+The previous look (a blue folder card with a serif hero) is kept, working, in [`looks/folder-card/`](looks/folder-card/).
+
 ## Run locally
 
 ```bash
