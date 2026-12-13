@@ -32,6 +32,9 @@ Pick one from the **Pattern** menu. Each has its own palette (editable), and all
 | cell blobs | Neon cells over big color zones, with cyan fringes |
 | 8-color static | The eight digital primaries in flickering clumps |
 | color snow | Fine colored TV snow |
+| prism tear | Blue scanline field torn at a horizon, rainbow streaks smeared into the black |
+| ghost signal | Dotted scanlines over dim navy, purple and pink glows |
+| warp moiré | Two warped line screens beating into psychedelic contours, with an eye |
 
 Texture patterns live in `patterns.js` and take three knobs: **cell size**, **density** and **drift**. **Scanlines** (GIF scale 2 and up) darken the last rows of every source row; the darkened colors are added to the GIF color table, so colors stay exact.
 

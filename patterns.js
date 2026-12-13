@@ -343,4 +343,133 @@ export const PATTERNS = {
       return out;
     },
   },
+
+  prism: {
+    name: 'prism tear',
+    note: 'Blue scanline field torn at a horizon, rainbow streaks smeared sideways into the black.',
+    colors: ['#05070b', '#0c1830', '#1d3f6e', '#2f6aa0', '#5a92c0', '#8ab0c8',
+             '#ff2a1a', '#ff8a1a', '#ffe23a', '#5aff4a', '#2ee0e0', '#2a6bff', '#8a3cff',
+             '#f4f4f4', '#3a2a1a', '#14302a'],
+    defaults: { size: 160, scale: 4, cell: 2, density: 0.5, drift: 0.4, scan: 0 },
+    gen({ W, H, f, N, seed, cell, density, drift }) {
+      const out = new Uint8Array(W * H);
+      const t = f / N, k = Math.max(1, Math.round(drift * 2));
+      const gap = 1 + Math.max(0, cell - 1);                // dark rows between lit rows
+      const horizon = x => H * 0.58 + H * 0.06 * Math.sin(TAU * (x / W * 2 + t * k)) + H * 0.05 * (vnoise(x / W * 5, 0.5, 5, seed) - 0.5) * 2;
+      // the blue field: runs of solid or dashed blue on every lit row
+      for (let y = 0; y < H; y++) {
+        if (y % (gap + 1) !== 0) continue;
+        let x = 0;
+        while (x < W) {
+          const r = r01(x, y, seed, Math.floor(f * 8 / N));
+          const len = 4 + Math.floor(r * 30);
+          const shade = 1 + Math.floor(r01(y, x, seed, 1) * 4);
+          const dashed = r01(x, y, seed, 2) < 0.3;
+          for (let i = 0; i < len && x < W; i++, x++) {
+            if (y > horizon(x)) continue;
+            out[y * W + x] = dashed && (x & 1) ? 0 : shade + (r01(x, y, f, seed) < 0.06 ? 1 : 0);
+          }
+        }
+      }
+      // rainbow streaks, densest just above the horizon, sliding sideways and wrapping
+      const SPEC = [12, 11, 10, 9, 8, 7, 6];
+      const count = 6 + Math.round(density * 34);
+      for (let i = 0; i < count; i++) {
+        const len = Math.round(W * (0.08 + 0.4 * r01(i, seed, 3)));
+        const x0 = Math.round(r01(i, seed, 4) * W + t * W * k * (hash(i, seed, 5) & 1 ? 1 : -1));
+        let y = Math.round(H * (0.38 + 0.26 * r01(i, seed, 6)));
+        y -= y % (gap + 1);
+        const rev = hash(i, seed, 7) & 1, hot = r01(i, seed, 8) < 0.3;
+        for (let j = 0; j < len; j++) {
+          const u = j / len, x = mod(x0 + j, W);
+          if (r01(x, y, i, 9) < 0.15) continue;
+          let c = SPEC[Math.min(6, Math.floor((rev ? 1 - u : u) * 7))];
+          if (hot && u > 0.45 && u < 0.6) c = 13;
+          out[y * W + x] = c;
+        }
+      }
+      // faint smears in the black below
+      for (let i = 0; i < count; i++) {
+        let y = Math.round(H * (0.66 + 0.32 * r01(i, seed, 10)));
+        y -= y % (gap + 1);
+        const len = Math.round(W * (0.04 + 0.14 * r01(i, seed, 11)));
+        const x0 = Math.round(r01(i, seed, 12) * W + t * W * k);
+        for (let j = 0; j < len; j++) {
+          const x = mod(x0 + j, W);
+          if ((x & 1) || y >= H || y <= horizon(x)) continue;
+          out[y * W + x] = [14, 15, 1, 11][hash(i, j >> 2, seed) & 3];
+        }
+      }
+      return out;
+    },
+  },
+
+  ghost: {
+    name: 'ghost signal',
+    note: 'A channel almost lost: dotted scanlines over dim navy, purple and pink glows drifting by.',
+    colors: ['#000000', '#0e1240', '#1e2a8a', '#3a5ad0', '#2a1450', '#5a2a9a', '#9a5ad8',
+             '#4a1438', '#a02a6a', '#ff6aa8', '#1a3a1a', '#4a8a2a', '#c8e04a', '#dfe8ff'],
+    defaults: { size: 160, scale: 4, cell: 1, density: 0.5, drift: 0.3, scan: 0 },
+    gen({ W, H, f, N, seed, cell, density, drift }) {
+      const out = new Uint8Array(W * H);
+      const t = f / N, k = Math.max(1, Math.round(drift * 2));
+      const FAM = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]];
+      const pitch = 1 + cell;                                // one lit row every `pitch` rows
+      for (let y = 0; y < H; y++) {
+        if (y % pitch !== 0) continue;
+        const band = Math.pow(vnoise(0.5, y / H * 6, 6, seed + 3), 2);   // bright horizontal bands
+        for (let x = 0; x < W; x++) {
+          if (x & 1) continue;                               // dotted rows
+          const u = x / W, v = y / H;
+          const hue = vnoise(u * 3 + t * k * 3, v * 3, 3, seed);
+          const glow = vnoise(u * 2 + t * k * 2, v * 8, 2, seed + 1) * 0.6 + band * 0.7;
+          const fam = FAM[hue < 0.35 ? 0 : hue < 0.5 ? 1 : hue < 0.68 ? 2 : u < 0.25 ? 3 : 0];
+          const e = glow * (0.5 + density) + (r01(x, y, f, seed) - 0.5) * 0.5;
+          let c = e < 0.3 ? 0 : fam[Math.min(2, Math.floor((e - 0.3) * 4))];
+          if (r01(x, y, f, seed + 2) < 0.004) c = 13;
+          out[y * W + x] = c;
+        }
+      }
+      return out;
+    },
+  },
+
+  warp: {
+    name: 'warp moiré',
+    note: 'Two warped line screens beating against each other: psychedelic contours with an eye in the middle.',
+    colors: ['#120a14', '#2a4a10', '#6acc1a', '#d8ff3a', '#4a103a', '#c0207a', '#ff5ad0',
+             '#1a1460', '#3a2ad0', '#8a7aff', '#4a2a10', '#d0701a', '#ffd040', '#ff2a2a', '#20e0ff'],
+    defaults: { size: 160, scale: 4, cell: 2, density: 0.5, drift: 0.4, scan: 0 },
+    gen({ W, H, f, N, seed, cell, density, drift }) {
+      const out = new Uint8Array(W * H);
+      const t = f / N, k = Math.max(1, Math.round(drift * 2));
+      const FAM = [[7, 8, 9], [1, 2, 3], [4, 5, 6], [10, 11, 12]];   // middle zones (green, magenta) come up most
+      const fr = 2.4 / (0.7 + cell * 0.3);                  // line frequency
+      const a1 = r01(seed, 1) * Math.PI, a2 = a1 + 0.12 + r01(seed, 2) * 0.2;
+      const eyes = [0, 1].map(i => ({ x: W * (0.2 + 0.6 * r01(seed, i, 3)), y: H * (0.2 + 0.6 * r01(seed, i, 4)),
+                                      R: W * (0.08 + 0.07 * r01(seed, i, 5)) }));
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const u = x / W, v = y / H;
+        const warp = (vnoise(u * 3 + t * k * 3, v * 3, 3, seed) - 0.5) * W * 0.5 * (0.4 + density);
+        let ring = 0;
+        for (const e of eyes) {
+          const d = Math.hypot(x - e.x, (y - e.y) * 1.4);
+          ring += Math.exp(-(d * d) / (2 * e.R * e.R)) * d * 1.2;
+        }
+        const p1 = fr * (x * Math.cos(a1) + y * Math.sin(a1) + warp + ring) + TAU * t;
+        const p2 = fr * (x * Math.cos(a2) + y * Math.sin(a2) + warp * 0.8 + ring) - TAU * t;
+        const val = (Math.sin(p1) + Math.sin(p2)) / 2;
+        // color zones blend through a dithered edge instead of a hard border
+        const zn = vnoise(u * 2, v * 2 + t * k * 2, 2, seed + 5) * 4 + (r01(x, y, seed, 6) - 0.5) * 0.9;
+        const fam = FAM[Math.max(0, Math.min(3, Math.floor(zn)))];
+        let c;
+        if (val > 0.4) c = fam[2];
+        else if (val > -0.1) c = [13, fam[1], 2, 8, fam[1], 14][(x + (y & 1) * 3) % 6];   // phosphor triads
+        else if (val > -0.6) c = fam[0];
+        else c = 0;
+        out[y * W + x] = c;
+      }
+      return out;
+    },
+  },
 };
