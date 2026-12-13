@@ -156,6 +156,10 @@
   button.btn:active { transform:translate(2px, 2px); box-shadow:none; }
   button.btn.primary { background:var(--salmon); color:#161616; border-color:#161616; box-shadow:2px 2px 0 var(--ink); }
 
+  .note { margin:4px 0 0; color:var(--muted); font-size:12px; line-height:1.4; }
+  [data-mode=raster] .only-texture, [data-mode=texture] .only-raster { display:none; }
+  .screen { position:relative; }
+  #scanfx { position:absolute; inset:1.5px; pointer-events:none; }
   .colophon { text-align:center; color:var(--muted); font-size:12px; margin-top:36px; }
 
   @media (max-width: 900px) {
@@ -169,7 +173,7 @@
     .kicker { font-size:11px; }
     .tag[data-for=detune] { left:66% !important; top:58px !important; }
     .tag[data-for=dither] { left:6% !important; top:auto !important; bottom:78px; }
-    .tag[data-for=tear]   { left:64% !important; top:auto !important; bottom:70px; }
+    .tag[data-for=pattern] { left:64% !important; top:auto !important; bottom:70px; }
     .tag[data-for=seed]   { left:38% !important; top:auto !important; bottom:46px; }
     .tag.dragged { bottom:auto !important; }
   }
@@ -188,12 +192,12 @@
   <div class="folder-bar"><span class="pill" id="fcount">1/48</span></div>
   <div class="sheet">
     <div class="hero" id="hero">
-      <div class="kicker"><span>Glitch raster, in practice</span><span class="pill">❖ Loop 01</span></div>
+      <div class="kicker"><span>Glitch raster, in practice</span><span class="pill">❖ 11 patterns</span></div>
       <h1>Is your signal<br>breaking up?</h1>
-      <p class="sub">Make moiré stripes, a tiny palette and black sync bars, then export them as a seamless GIF loop.</p>
+      <p class="sub">Moiré stripes, tape snow, dither blocks, datamosh, RGB static: pick a broken signal, tune it, export a seamless GIF loop.</p>
       <span class="tag cream"  data-for="detune" style="left:80%; top:15%">moiré</span>
       <span class="tag peach"  data-for="dither" style="left:12%; top:63%">dither</span>
-      <span class="tag salmon" data-for="tear"   style="left:84%; top:66%">tearing</span>
+      <span class="tag salmon" data-for="pattern" style="left:84%; top:66%">pattern</span>
       <span class="tag salmon" data-for="seed"   style="left:58%; top:86%">seed</span>
       <div class="hero-foot">
         <a class="pill" href="https://github.com/saulofilho">@saulofilho</a>
@@ -204,27 +208,32 @@
     <div class="work">
       <div class="win">
         <div class="win-bar"><i></i><i></i><i></i><b id="fname">raster-7.gif</b></div>
-        <div class="canvas-wrap"><canvas id="view"></canvas></div>
+        <div class="canvas-wrap"><div class="screen"><canvas id="view"></canvas><div id="scanfx"></div></div></div>
         <div class="win-foot">
           <button id="export" class="btn primary">Export GIF</button>
           <span id="status"></span>
         </div>
       </div>
 
-      <div class="win controls">
+      <div class="win controls" id="controls" data-mode="raster">
         <div class="win-bar"><i></i><i></i><i></i><b>controls</b></div>
         <div class="rows">
+          <div class="grp"><h2>Pattern:</h2>
+            <label>type <select id="pattern"></select><span></span></label>
+            <p class="note" id="pnote"></p>
+          </div>
           <div class="grp"><h2>Image:</h2><div id="g-image"></div></div>
-          <div class="grp"><h2>Style:</h2>
+          <div class="grp only-texture"><h2>Texture:</h2><div id="g-texture"></div></div>
+          <div class="grp only-raster"><h2>Style:</h2>
             <label>look <select id="style">
               <option value="raster">raster (your palette)</option>
               <option value="coral">coral pixels (subpixel)</option>
             </select><span></span></label>
             <div id="g-style"></div>
           </div>
-          <div class="grp"><h2>Pattern:</h2><div id="g-pattern"></div></div>
-          <div class="grp"><h2>Glitch:</h2><div id="g-glitch"></div></div>
-          <div class="grp"><h2>Bands:</h2>
+          <div class="grp only-raster"><h2>Waves:</h2><div id="g-pattern"></div></div>
+          <div class="grp only-raster"><h2>Glitch:</h2><div id="g-glitch"></div></div>
+          <div class="grp only-raster"><h2>Bands:</h2>
             <label>band 1 <input type="text" id="pal0" value="0,1,2,3,4"><span></span></label>
             <label>band 2 <input type="text" id="pal1" value="0,1,3,4,5"><span></span></label>
             <label>band 3 <input type="text" id="pal2" value="0,1,5,2"><span></span></label>
@@ -244,6 +253,7 @@
 
 <script type="module">
 import { GIFEncoder } from 'https://unpkg.com/gifenc@1.0.3/dist/gifenc.esm.js';
+import { PATTERNS } from './patterns.js';
 
 const DEFAULT_COLORS = ['#1e1660', '#2c2494', '#17452a', '#3f8f5c', '#ff2b2b', '#ff7a12'];
 
@@ -262,7 +272,11 @@ const SLIDERS = [
   ['gap',    'black bars',  0,  10,  1,    4,    'glitch'],
   ['dead',   'dead lines', 0,  0.08, 0.002, 0.008, 'glitch'],
   ['tear',   'tearing',       0,  0.3, 0.01, 0.03, 'glitch'],
-  ['seed',   'seed',       1,  999, 1,    7,    'glitch'],
+  ['seed',   'seed',       1,  999, 1,    7,    'image'],
+  ['scan',   'scanlines',  0,  0.8, 0.05, 0,    'image'],
+  ['cell',   'cell size',  1,  8,   1,    3,    'texture'],
+  ['density','density',    0,  1,   0.01, 0.4,  'texture'],
+  ['drift',  'drift',      0,  1,   0.05, 0.3,  'texture'],
   ['ink',    'ink level',  0.1, 0.9, 0.05, 0.5,  'style'],
 ];
 
@@ -279,15 +293,48 @@ for (const [id, name, min, max, step, def, group] of SLIDERS) {
   document.getElementById('g-' + group).appendChild(l);
 }
 
+// pattern picker: "raster" is the original moiré engine, the rest live in patterns.js
+const RASTER_NOTE = 'Moiré stripes in three bands split by black sync bars. The original.';
+const RASTER_DEFAULTS = { size: 96, scale: 6, scan: 0 };
+let pattern = 'raster';
+const controlsEl = document.getElementById('controls');
+const patternSel = document.getElementById('pattern');
+const pnote = document.getElementById('pnote');
+patternSel.innerHTML = '<option value="raster">raster (moiré bands)</option>' +
+  Object.entries(PATTERNS).map(([id, p]) => `<option value="${id}">${p.name}</option>`).join('');
+patternSel.addEventListener('change', () => setPattern(patternSel.value));
+
+// editable colors per pattern; the swatches show the current pattern's palette
+const COLORS = { raster: DEFAULT_COLORS.slice() };
+for (const id in PATTERNS) COLORS[id] = PATTERNS[id].colors.slice();
 const colorBox = document.getElementById('colors');
-const colorInputs = DEFAULT_COLORS.map((c, i) => {
-  const w = document.createElement('div');
-  w.innerHTML = `<input type="color" value="${c}"><small>${i}</small>`;
-  colorBox.appendChild(w);
-  const inp = w.querySelector('input');
-  inp.addEventListener('input', changed);
-  return inp;
-});
+let colorInputs = [];
+function buildSwatches() {
+  colorBox.innerHTML = '';
+  colorInputs = COLORS[pattern].map((c, i) => {
+    const w = document.createElement('div');
+    w.innerHTML = `<input type="color" value="${c}"><small>${i}</small>`;
+    colorBox.appendChild(w);
+    const inp = w.querySelector('input');
+    inp.addEventListener('input', () => { COLORS[pattern][i] = inp.value; changed(); });
+    return inp;
+  });
+}
+function setSlider(id, v) { inputs[id].inp.value = v; inputs[id].sync(); }
+function applyDefaults() {
+  const d = pattern === 'raster' ? RASTER_DEFAULTS : PATTERNS[pattern].defaults;
+  for (const k in d) setSlider(k, d[k]);
+}
+function setPattern(id) {
+  pattern = id;
+  patternSel.value = id;
+  controlsEl.dataset.mode = id === 'raster' ? 'raster' : 'texture';
+  pnote.textContent = id === 'raster' ? RASTER_NOTE : PATTERNS[id].note;
+  applyDefaults();
+  buildSwatches();
+  document.getElementById('status').textContent = '';
+  changed();
+}
 const palInputs = [0, 1, 2].map(i => {
   const inp = document.getElementById('pal' + i);
   inp.addEventListener('input', changed);
@@ -318,12 +365,22 @@ const DIM_WARM = [21, 22], DIM_COOL = [24, 25];
 const HALO_L = [21, 22, 23], HALO_R = [24, 17, 25], HALO_V = [23, 26, 27];
 
 const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
-function palette() {
-  // 6 colors + black + black, then the Coral Pixels colors, padded to 32 entries (GIF color table)
-  const p = colorInputs.map(i => hex(i.value));
-  p.push([0, 0, 0], [0, 0, 0], ...CORAL);
-  while (p.length < 32) p.push([0, 0, 0]);
-  return p;
+function basePalette() {
+  if (pattern !== 'raster') return COLORS[pattern].map(hex);
+  // 6 colors + black + black, then the Coral Pixels colors
+  return [...COLORS.raster.map(hex), [0, 0, 0], [0, 0, 0], ...CORAL];
+}
+// GIF color table: the base colors, then a darkened copy for scanline rows,
+// padded to a power of two. Returns the table and the offset of the dark copy.
+function gifPalette(scan) {
+  const base = basePalette();
+  let p = base;
+  if (scan) p = base.concat(base.map(c => c.map(v => Math.round(v * (1 - P.scan)))));
+  let size = 2;
+  while (size < p.length) size *= 2;
+  p = p.slice();
+  while (p.length < size) p.push([0, 0, 0]);
+  return { pal: p, dark: base.length };
 }
 const BLACK = 6;
 
@@ -391,6 +448,10 @@ function rng(seed) {
 // Renders one frame as palette indices. All randomness comes from (seed, frame),
 // so frame N equals frame 0 and the GIF loops without a jump.
 function render(frame) {
+  if (pattern !== 'raster') {
+    return PATTERNS[pattern].gen({ W: P.size, H: P.size, f: frame, N: P.frames, seed: P.seed,
+                                   cell: P.cell, density: P.density, drift: P.drift });
+  }
   const W = P.size, H = P.size, N = P.frames;
   const out = new Uint8Array(W * H);
   const t = frame / N * Math.PI * 2;
@@ -445,7 +506,7 @@ let frame = 0, timer = null, cache = [];
 const fcount = document.getElementById('fcount'), fname = document.getElementById('fname');
 
 function paint() {
-  const W = P.size, pal = palette();
+  const W = P.size, pal = basePalette();
   if (view.width !== W) { view.width = W; view.height = W; }
   const idx = cache[frame] || (cache[frame] = render(frame));
   const img = ctx.createImageData(W, W);
@@ -458,9 +519,21 @@ function paint() {
   frame = (frame + 1) % P.frames;
 }
 
+// scanlines in the preview: a CSS overlay with one dark line per source row,
+// matching what the export bakes into the GIF
+const scanfx = document.getElementById('scanfx');
+function drawScanFx() {
+  const row = view.clientHeight / P.size;
+  scanfx.style.background = P.scan > 0 && P.scale >= 2 && row > 0
+    ? `repeating-linear-gradient(to bottom, transparent 0 ${row * 0.7}px, rgba(0,0,0,${P.scan}) ${row * 0.7}px ${row}px)`
+    : 'none';
+}
+addEventListener('resize', drawScanFx);
+
 function changed() {
   cache = [];
-  fname.textContent = `raster-${P.seed}.gif`;
+  fname.textContent = `${pattern}-${P.seed}.gif`;
+  drawScanFx();
   frame = frame % P.frames;
   clearInterval(timer);
   timer = setInterval(paint, 1000 / P.fps);
@@ -474,6 +547,11 @@ document.getElementById('random').onclick = () => {
     inputs[id].inp.value = Math.min(max, Math.max(min, Math.round(v / step) * step));
     inputs[id].sync();
   };
+  if (pattern !== 'raster') {
+    pick('seed', 1, 999); pick('cell', 1, 6); pick('density', 0.05, 0.95); pick('drift', 0, 1);
+    changed();
+    return;
+  }
   pick('freq', 0.8, 2.3); pick('detune', 1.0, 1.12); pick('slope', 0, 0.3);
   pick('dither', 0, 1.1); pick('bandStep', 0, 0.4); pick('seed', 1, 999);
   const shuffle = () => {
@@ -486,7 +564,10 @@ document.getElementById('random').onclick = () => {
 
 document.getElementById('reset').onclick = () => {
   for (const id in inputs) { inputs[id].inp.value = inputs[id].def; inputs[id].sync(); }
-  colorInputs.forEach((i, k) => i.value = DEFAULT_COLORS[k]);
+  COLORS[pattern] = (pattern === 'raster' ? DEFAULT_COLORS : PATTERNS[pattern].colors).slice();
+  applyDefaults();
+  buildSwatches();
+  if (pattern !== 'raster') { changed(); return; }
   ['0,1,2,3,4', '0,1,3,4,5', '0,1,5,2'].forEach((v, k) => palInputs[k].value = v);
   styleSel.value = 'raster';
   changed();
@@ -494,7 +575,10 @@ document.getElementById('reset').onclick = () => {
 
 const status = document.getElementById('status');
 document.getElementById('export').onclick = async () => {
-  const W = P.size, S = P.scale, OW = W * S, pal = palette();
+  const W = P.size, S = P.scale, OW = W * S;
+  const scan = P.scan > 0 && S >= 2;
+  const { pal, dark } = gifPalette(scan);
+  const darkFrom = S - Math.max(1, Math.round(S * 0.3));   // last rows of each source row
   const gif = GIFEncoder();
   const delay = Math.round(1000 / P.fps);
   const big = new Uint8Array(OW * OW);
@@ -503,7 +587,8 @@ document.getElementById('export').onclick = async () => {
     // nearest-neighbor upscale on the indices: exact colors, no quantizing
     for (let y = 0; y < OW; y++) {
       const row = ((y / S) | 0) * W;
-      for (let x = 0; x < OW; x++) big[y * OW + x] = idx[row + ((x / S) | 0)];
+      const add = scan && y % S >= darkFrom ? dark : 0;
+      for (let x = 0; x < OW; x++) big[y * OW + x] = idx[row + ((x / S) | 0)] + add;
     }
     gif.writeFrame(big, OW, OW, { palette: pal, delay, repeat: 0 });
     status.textContent = `encoding ${f + 1}/${P.frames}…`;
@@ -513,7 +598,7 @@ document.getElementById('export').onclick = async () => {
   const blob = new Blob([gif.bytes()], { type: 'image/gif' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `raster-${P.seed}.gif`;
+  a.download = `${pattern}-${P.seed}.gif`;
   a.click();
   status.textContent = `done: ${OW}×${OW}, ${P.frames} frames, ${(blob.size / 1024).toFixed(0)} KB`;
 };
@@ -549,14 +634,16 @@ for (const tag of hero.querySelectorAll('.tag')) {
   tag.addEventListener('pointerup', () => {
     sx = undefined;
     if (moved) return;
-    const row = inputs[tag.dataset.for]?.inp.closest('label');
+    const target = tag.dataset.for === 'pattern' ? patternSel : inputs[tag.dataset.for]?.inp;
+    const row = target?.closest('label');
     if (!row) return;
+    if (!row.offsetParent) setPattern('raster');   // raster-only control while a texture is shown
     row.scrollIntoView({ behavior: 'smooth', block: 'center' });
     row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
   });
 }
 
-changed();
+setPattern('raster');
 </script>
 </body>
 </html>

@@ -15,6 +15,26 @@ Make looping glitch-raster GIFs in the browser: vertical moiré stripes, a tiny 
 - **Coral pixels look** (STYLE → look): recolors the pattern like a subpixel-rendered screen, after the [Coral Pixels](https://fonts.google.com/specimen/Coral+Pixels) font by Tanukizamurai. The upper part of each band's ramp (set by *ink level*) counts as lit ink on a near-black background. Each horizontal run of ink gets a warm color on its left end and the matching cool color on its right end (orange/blue, rust/sky, mustard/teal), with a dark purple/black core between; runs with nothing lit above or below stay dim brown; the background next to ink gets a faint warm halo on the left and a cool one on the right. The 20 colors were measured from the font itself, and picks use an integer hash of the pixel position, so loops still wrap.
 - Export uses [gifenc](https://github.com/mattdesl/gifenc) with the palette passed straight in: exact colors, no quantizing.
 
+## Patterns
+
+Pick one from the **Pattern** menu. Each has its own palette (editable), and all share resolution, frames, seed and scanlines.
+
+| Pattern | What it is |
+|---|---|
+| raster | Moiré stripes in three bands split by black sync bars (the original, with the Coral Pixels look) |
+| dither blocks | 1-bit teletext screen: boxes of checker, Bayer, lines, bars and snow |
+| tape snow | Dead VHS channel: black with gray streaks dragged sideways |
+| rgb static | Dark analog static in red, green and blue |
+| tile mosaic | One small tile of pastel cells repeated, rows sliding past each other |
+| phosphor smear | RGB phosphor capsules wobbling sideways in horizontal bands |
+| datamosh | Nested rectangles, each with its own swirl of pink and green |
+| chunky pixels | Big black, pink, yellow and white pixels clumping into shapes |
+| cell blobs | Neon cells over big color zones, with cyan fringes |
+| 8-color static | The eight digital primaries in flickering clumps |
+| color snow | Fine colored TV snow |
+
+Texture patterns live in `patterns.js` and take three knobs: **cell size**, **density** and **drift**. **Scanlines** (GIF scale 2 and up) darken the last rows of every source row; the darkened colors are added to the GIF color table, so colors stay exact.
+
 ## Run locally
 
 ```bash
