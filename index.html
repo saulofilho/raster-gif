@@ -6,6 +6,7 @@
 <title>RASTER GIF — glitchy raster loops as GIFs</title>
 <meta name="description" content="Make looping glitch-raster GIFs in the browser: moiré stripes, a tiny palette, black sync bars. Exact colors, seamless loops.">
 <link rel="icon" href="https://saulofilho.github.io/raster-gif/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="https://saulofilho.github.io/raster-gif/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="https://saulofilho.github.io/raster-gif/apple-touch-icon.png">
 <link rel="canonical" href="https://saulofilho.github.io/raster-gif/">
@@ -23,9 +24,7 @@
 <meta name="twitter:description" content="Make looping glitch-raster GIFs in the browser.">
 <meta name="twitter:image" content="https://saulofilho.github.io/raster-gif/og.png?v=3">
 <meta name="theme-color" content="#efeadf">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>
   :root {
     --paper:#efeadf; --grid:rgba(22,22,22,.065);
@@ -147,6 +146,7 @@
     .rack span { font-size:9.5px; padding:2px 4px; }
   }
 </style>
+<script defer src="pwa.js"></script>
 </head>
 <body>
 <header class="bar">
@@ -216,7 +216,7 @@
 </footer>
 
 <script type="module">
-import { GIFEncoder } from 'https://unpkg.com/gifenc@1.0.3/dist/gifenc.esm.js';
+import { GIFEncoder } from './vendor/gifenc.esm.js';
 import { PATTERNS } from './patterns.js';
 
 const DEFAULT_COLORS = ['#1e1660', '#2c2494', '#17452a', '#3f8f5c', '#ff2b2b', '#ff7a12'];
